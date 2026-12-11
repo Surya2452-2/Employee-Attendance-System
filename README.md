@@ -9,10 +9,9 @@ This system automates employee attendance tracking by:
 
 -   Recording login and logout time
 -   Calculating total working hours
--   Detecting late logins (after 9:30 AM IST)
--   Capping working hours calculation at 6:30 PM IST
--   Marking incomplete attendance (\< 8 hours)
--   Providing admin dashboard & CSV export
+-   Applying configurable late-arrival, day-end, and required-hours rules (defaults: 9:30 AM, 6:30 PM, and 8 hours IST)
+-   Marking incomplete attendance when required daily hours are not met
+-   Providing admin dashboard, attendance corrections, and CSV export
 
 ------------------------------------------------------------------------
 
@@ -48,11 +47,18 @@ This system automates employee attendance tracking by:
 -   Mark attendance (login)
 -   Mark logout
 -   View attendance history
+-   Submit leave requests when enabled for the employee
 
 ### Admin
 
 -   View all attendance records
--   Filter by date & employee
+-   Filter and correct attendance by date and employee
+-   Review and manage leave requests
+-   Create departments, assign employees, and configure attendance/leave access per employee
+-   Configure organization attendance rules
+-   Review the administrative activity log
+-   Add administrator accounts from Settings (workspace owner only)
+-   Edit admin profile and change password
 -   Export CSV reports
 
 ------------------------------------------------------------------------
@@ -61,3 +67,12 @@ This system automates employee attendance tracking by:
 
 Surya\
 Full Stack Developer (Next.js + Node.js)
+
+## Local setup
+
+1. Copy `server/.env.example` to `server/.env` and configure MongoDB and JWT settings.
+2. Copy `client/.env.example` to `client/.env.local` and set the backend URL.
+3. Install and start the backend:
+   `cd server && npm ci && npm run dev`
+4. Install and start the frontend:
+   `cd client && npm ci && npm run dev`

@@ -2,155 +2,96 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { AuthShell } from "../components/AuthShell";
+import { apiUrl } from "../lib/api";
 
 export default function EmployeeSignupPage() {
   const router = useRouter();
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-  const validateEmail = (email: string) => {
-    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return regex.test(email);
-  };
-
-  const handleSignup = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setError("");
-
-    if (!validateEmail(email)) {
-      setError("Please enter a valid email address.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Enter a valid work email address.");
       return;
     }
-
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
       return;
     }
-
     setLoading(true);
-
     try {
-      const res = await fetch(`${API_URL}/api/auth/signup`, {
+      const response = await fetch(apiUrl("/api/auth/signup"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          password,
-          role: "employee",
-        }),
+        body: JSON.stringify({ name, email, password, role: "employee" }),
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
+      const data = await response.json();
+      if (!response.ok) {
         setError(data.message || "Signup failed");
         return;
       }
-
-      alert("Signup successful! Please login.");
       router.push("/employeelogin");
-
-    } catch (error) {
-      console.error(error);
-      setError("Server error. Please try again.");
+    } catch {
+      setError("The server could not be reached. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="relative min-h-screen flex items-center justify-center">
+    <AuthShell
+      eyebrow="Create employee account"
+      title="Start with Daybook."
+      description="Create your account, then sign in to record attendance and manage leave."
+      asideTitle="A clearer record of work."
+      asideText="Stay aligned with your team without another complicated process."
+    >
+      <form onSubmit={submit} className="space-y-4">
+        {[
+          { label: "Full name", value: name, set: setName, type: "text", placeholder: "Your name", auto: "name" },
+          { label: "Work email", value: email, set: setEmail, type: "email", placeholder: "name@company.com", auto: "email" },
+          { label: "Password", value: password, set: setPassword, type: "password", placeholder: "At least 8 characters", auto: "new-password" },
+        ].map((field) => (
+          <label key={field.label} className="block">
+            <span className="mb-2 block text-sm font-semibold text-[#26332e]">{field.label}</span>
+            <input
+              type={field.type}
+              value={field.value}
+              onChange={(event) => field.set(event.target.value)}
+              placeholder={field.placeholder}
+              required
+              autoComplete={field.auto}
+              className="h-12 w-full rounded-xl border border-[#dfe6e2] bg-white px-4 text-[15px] text-[#17231f] outline-none transition placeholder:text-[#a1aca6] focus:border-[#77a991] focus:ring-4 focus:ring-[#1f6f54]/10"
+            />
+          </label>
+        ))}
 
-      <div
-        className="absolute top-0 left-0 w-full h-1/2 bg-cover bg-center"
-        style={{ backgroundImage: "url('/images/empsignin.jpg')" }}
-      />
-
-      <div className="absolute top-0 left-0 w-full h-1/2 bg-black/40" />
-
-      <div className="absolute bottom-0 left-0 w-full h-1/2 bg-white" />
-
-      <form
-        onSubmit={handleSignup}
-        className="relative z-10 w-full max-w-md bg-white p-10 rounded-3xl shadow-2xl border border-slate-200"
-      >
-        <h2 className="text-3xl font-bold text-slate-900 mb-2 text-center">
-          Employee Signup
-        </h2>
-
-        <p className="text-sm text-slate-600 mb-8 text-center">
-          Create your employee account
-        </p>
-
-        <div className="space-y-5">
-          <input
-            type="text"
-            placeholder="Full Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="w-full bg-white text-slate-900 border border-slate-300 px-4 py-3 rounded-xl
-                       placeholder-slate-400
-                       focus:outline-none focus:ring-2 focus:ring-indigo-600"
-          />
-
-          <input
-            type="email"
-            placeholder="Employee Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            className="w-full bg-white text-slate-900 border border-slate-300 px-4 py-3 rounded-xl
-                       placeholder-slate-400
-                       focus:outline-none focus:ring-2 focus:ring-indigo-600"
-          />
-
-          <input
-            type="password"
-            placeholder="Create Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full bg-white text-slate-900 border border-slate-300 px-4 py-3 rounded-xl
-                       placeholder-slate-400
-                       focus:outline-none focus:ring-2 focus:ring-indigo-600"
-          />
-
-          {error && (
-            <p className="text-sm text-red-500 text-center">
-              {error}
-            </p>
-          )}
-        </div>
+        {error && (
+          <div role="alert" className="rounded-xl border border-[#edcaca] bg-[#fff7f7] px-4 py-3 text-sm text-[#a33a3a]">
+            {error}
+          </div>
+        )}
 
         <button
           type="submit"
           disabled={loading}
-          className="mt-6 w-full bg-indigo-600 text-white py-3 rounded-xl
-                     hover:bg-indigo-700 transition disabled:opacity-50"
+          className="h-12 w-full rounded-xl bg-[#1f6f54] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(31,111,84,0.20)] transition hover:bg-[#195c46] disabled:opacity-60"
         >
-          {loading ? "Creating Account..." : "Register"}
+          {loading ? "Creating account..." : "Create account"}
         </button>
-
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Already have an account?{" "}
-          <button
-            type="button"
-            onClick={() => router.push("/employeelogin")}
-            className="text-indigo-600 hover:underline font-medium"
-          >
-            Login
-          </button>
-        </p>
       </form>
-
-    </main>
+      <p className="mt-7 text-center text-sm text-[#68766f]">
+        Already registered?{" "}
+        <button onClick={() => router.push("/employeelogin")} className="font-semibold text-[#1f6f54] hover:underline">
+          Sign in
+        </button>
+      </p>
+    </AuthShell>
   );
 }

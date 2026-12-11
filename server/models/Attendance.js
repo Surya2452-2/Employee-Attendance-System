@@ -39,6 +39,17 @@ const attendanceSchema = new mongoose.Schema(
       enum: ["Present", "Late", "Incomplete","Absent"],
       default: "Present",
     },
+
+    correctionHistory: {
+      type: [
+        {
+          correctedAt: { type: Date, default: Date.now },
+          correctedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+          changes: { type: mongoose.Schema.Types.Mixed, default: {} },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

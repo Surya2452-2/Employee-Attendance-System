@@ -1,9 +1,16 @@
 const Attendance = require("../models/Attendance");
 const User = require("../models/User");
+const { getOrganizationSettings } = require("../utils/organizationSettings");
 const { Parser } = require("json2csv");
+const {
+  getIndiaDate,
+  getAttendanceStatus,
+  getCappedLogout,
+  getWorkingHours,
+} = require("../utils/dateUtils");
 
 const getTodayDate = () => {
-  return new Date().toISOString().split("T")[0];
+  return getIndiaDate();
 };
 
 exports.markLogin = async (req, res) => {
@@ -23,16 +30,9 @@ exports.markLogin = async (req, res) => {
       });
     }
 
-const now = new Date();
-
-const indiaTime = new Date(
-  now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-);
-
-const lateThreshold = new Date(indiaTime);
-lateThreshold.setHours(9, 30, 0, 0);
-
-const status = indiaTime > lateThreshold ? "Late" : "Present";
+    const now = new Date();
+    const settings = await getOrganizationSettings();
+    const status = getAttendanceStatus(now, settings.lateAfter);
 
     if (attendance) {
       if (attendance.loginTime) {
@@ -96,21 +96,17 @@ exports.markLogout = async (req, res) => {
     }
 
     const now = new Date();
-
-    const dayEnd = new Date();
-    dayEnd.setHours(18, 30, 0, 0);
-
-    const finalLogout = now > dayEnd ? dayEnd : now;
+    const settings = await getOrganizationSettings();
+    const finalLogout = getCappedLogout(attendance.loginTime, now, settings.dayEnd);
 
     attendance.logoutTime = finalLogout;
+    attendance.totalHours = getWorkingHours(
+      attendance.loginTime,
+      now,
+      settings.dayEnd
+    );
 
-    const diffHours =
-      (attendance.logoutTime - attendance.loginTime) /
-      (1000 * 60 * 60);
-
-    attendance.totalHours = Number(diffHours.toFixed(2));
-
-    if (attendance.totalHours < 8) {
+    if (attendance.totalHours < settings.requiredHours) {
       attendance.status = "Incomplete";
     }
 
@@ -144,10 +140,64 @@ exports.getMyAttendance = async (req, res) => {
 
 exports.getAllAttendance = async (req, res) => {
   try {
-    const records = await Attendance.find()
-      .sort({ date: -1, createdAt: -1 });
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+    const filter = {};
 
-    return res.status(200).json(records);
+    if (["Present", "Late", "Incomplete", "Absent"].includes(req.query.status)) {
+      filter.status = req.query.status;
+    }
+    if (req.query.date) filter.date = req.query.date;
+    if (req.query.search) {
+      const search = String(req.query.search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.name = { $regex: search, $options: "i" };
+    }
+
+    const sortOptions = {
+      date_desc: { date: -1, createdAt: -1 },
+      date_asc: { date: 1, createdAt: 1 },
+      name_asc: { name: 1, date: -1 },
+      hours_desc: { totalHours: -1, date: -1 },
+    };
+    const sort = sortOptions[req.query.sort] || sortOptions.date_desc;
+
+    const countsFilter = { ...filter };
+    delete countsFilter.status;
+
+    const [records, total, statusCounts] = await Promise.all([
+      Attendance.find(filter)
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Attendance.countDocuments(filter),
+      Attendance.aggregate([
+        { $match: countsFilter },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const counts = {
+      Present: 0,
+      Late: 0,
+      Incomplete: 0,
+      Absent: 0,
+    };
+    for (const item of statusCounts) {
+      if (Object.prototype.hasOwnProperty.call(counts, item._id)) {
+        counts[item._id] = item.count;
+      }
+    }
+
+    return res.status(200).json({
+      records,
+      counts,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    });
 
   } catch (error) {
     console.error("Admin Fetch Attendance Error:", error);
@@ -192,7 +242,16 @@ exports.autoMarkAbsent = async () => {
 
 exports.exportAttendanceCSV = async (req, res) => {
   try {
-    const records = await Attendance.find().sort({ date: -1 });
+    const filter = {};
+    if (req.query.date) filter.date = req.query.date;
+    if (["Present", "Late", "Incomplete", "Absent"].includes(req.query.status)) {
+      filter.status = req.query.status;
+    }
+    if (req.query.search) {
+      const search = String(req.query.search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.name = { $regex: search, $options: "i" };
+    }
+    const records = await Attendance.find(filter).sort({ date: -1 });
 
     if (!records.length) {
       return res.status(404).json({
@@ -234,5 +293,61 @@ exports.exportAttendanceCSV = async (req, res) => {
     return res.status(500).json({
       message: "Failed to export CSV",
     });
+  }
+};
+
+exports.correctAttendance = async (req, res) => {
+  try {
+    const { loginTime, logoutTime, status, totalHours } = req.body;
+    const attendance = await Attendance.findById(req.params.id);
+    if (!attendance) {
+      return res.status(404).json({ message: "Attendance record not found" });
+    }
+
+    if (loginTime !== undefined) attendance.loginTime = loginTime || undefined;
+    if (logoutTime !== undefined) attendance.logoutTime = logoutTime || undefined;
+    if (status !== undefined) attendance.status = status;
+    if (totalHours !== undefined) attendance.totalHours = totalHours;
+    attendance.correctionHistory.push({
+      correctedBy: req.user.id,
+      changes: { loginTime, logoutTime, status, totalHours },
+    });
+
+    await attendance.save();
+    return res.status(200).json(attendance);
+  } catch (error) {
+    console.error("Correct Attendance Error:", error);
+    return res.status(500).json({ message: "Failed to correct attendance" });
+  }
+};
+
+exports.getMonthlySummary = async (req, res) => {
+  try {
+    const month = String(req.query.month || getIndiaDate().slice(0, 7));
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ message: "Month must use YYYY-MM format" });
+    }
+
+    const records = await Attendance.find({
+      date: { $regex: `^${month}-` },
+    });
+
+    const summary = records.reduce(
+      (totals, record) => {
+        totals.totalHours += record.totalHours || 0;
+        totals.present += record.status === "Present" ? 1 : 0;
+        totals.late += record.status === "Late" ? 1 : 0;
+        totals.incomplete += record.status === "Incomplete" ? 1 : 0;
+        totals.absent += record.status === "Absent" ? 1 : 0;
+        return totals;
+      },
+      { totalHours: 0, present: 0, late: 0, incomplete: 0, absent: 0 }
+    );
+
+    summary.totalHours = Number(summary.totalHours.toFixed(2));
+    return res.status(200).json({ month, ...summary, records: records.length });
+  } catch (error) {
+    console.error("Monthly Summary Error:", error);
+    return res.status(500).json({ message: "Failed to fetch monthly summary" });
   }
 };

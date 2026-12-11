@@ -23,6 +23,22 @@ const userSchema = new mongoose.Schema(
       enum: ["admin", "employee"],
       required: true,
     },
+
+    isVerified: {
+      type: Boolean,
+      default: true,
+    },
+
+    departmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Department",
+      default: null,
+    },
+
+    permissions: {
+      attendance: { type: Boolean, default: true },
+      leave: { type: Boolean, default: true },
+    },
   },
   { timestamps: true }
 );

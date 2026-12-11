@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path:
+            - client/package-lock.json
+            - server/package-lock.json
+      - name: Install frontend
+        working-directory: client
+        run: npm ci
+      - name: Lint frontend
+        working-directory: client
+        run: npm run lint
+      - name: Build frontend
+        working-directory: client
+        run: npm run build
+      - name: Install backend
+        working-directory: server
+        run: npm ci
+      - name: Test backend
+        working-directory: server
+        run: npm test

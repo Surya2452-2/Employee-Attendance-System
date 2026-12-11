@@ -1,5 +1,9 @@
 const express = require("express");
-const { protect, authorize } = require("../middleware/authMiddleware");
+const {
+  protect,
+  authorize,
+  requireEmployeePermission,
+} = require("../middleware/authMiddleware");
 
 const {
   markLogin,
@@ -7,6 +11,8 @@ const {
   getMyAttendance,
   getAllAttendance,
   exportAttendanceCSV,
+  correctAttendance,
+  getMonthlySummary,
 } = require("../controllers/attendanceController");
 
 const router = express.Router();
@@ -20,6 +26,7 @@ router.post(
   "/login",
   protect,
   authorize("employee"),
+  requireEmployeePermission("attendance"),
   markLogin
 );
 
@@ -28,6 +35,7 @@ router.post(
   "/logout",
   protect,
   authorize("employee"),
+  requireEmployeePermission("attendance"),
   markLogout
 );
 
@@ -36,6 +44,7 @@ router.get(
   "/my",
   protect,
   authorize("employee"),
+  requireEmployeePermission("attendance"),
   getMyAttendance
 );
 
@@ -58,6 +67,20 @@ router.get(
   protect,
   authorize("admin"),
   exportAttendanceCSV
+);
+
+router.get(
+  "/admin/summary",
+  protect,
+  authorize("admin"),
+  getMonthlySummary
+);
+
+router.patch(
+  "/admin/:id",
+  protect,
+  authorize("admin"),
+  correctAttendance
 );
 
 module.exports = router;
