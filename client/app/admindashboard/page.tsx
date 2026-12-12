@@ -216,11 +216,13 @@ export default function AdminDashboard() {
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
   const [search, setSearch] = useState("");
-  const [selectedDate, setSelectedDate] = useState(getIndiaToday());
+  const [selectedDate, setSelectedDate] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortBy, setSortBy] = useState<AttendanceSort>("date_desc");
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectedMonth, setSelectedMonth] = useState(getIndiaToday().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const [dateDefaultsReady, setDateDefaultsReady] = useState(false);
+  const [indiaGreeting, setIndiaGreeting] = useState("Good day");
   const [monthlySummary, setMonthlySummary] = useState<{
     month: string;
     totalHours: number;
@@ -244,6 +246,14 @@ export default function AdminDashboard() {
   function token() {
     return localStorage.getItem("token");
   }
+
+  useEffect(() => {
+    const today = getIndiaToday();
+    setSelectedDate(today);
+    setSelectedMonth(today.slice(0, 7));
+    setIndiaGreeting(getIndiaGreeting());
+    setDateDefaultsReady(true);
+  }, []);
 
   const openCorrection = (record: AttendanceRecord) => {
     const login = toLocalDateTime(record.loginTime)?.split("T") || ["", ""];
@@ -282,6 +292,7 @@ export default function AdminDashboard() {
   }, [router]);
 
   useEffect(() => {
+    if (!dateDefaultsReady) return;
     const authToken = token();
     if (!authToken) return;
 
@@ -320,7 +331,7 @@ export default function AdminDashboard() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [currentPage, refreshKey, search, selectedDate, sortBy, statusFilter]);
+  }, [currentPage, dateDefaultsReady, refreshKey, search, selectedDate, sortBy, statusFilter]);
 
   useEffect(() => {
     const authToken = token();
@@ -865,7 +876,6 @@ export default function AdminDashboard() {
     router.replace("/");
   };
 
-  const indiaGreeting = getIndiaGreeting();
   const pendingLeaves = leaves.filter((leave) => leave.status === "Pending");
   const visibleRecords = records;
 
